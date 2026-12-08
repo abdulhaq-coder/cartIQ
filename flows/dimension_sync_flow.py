@@ -173,6 +173,47 @@ def sync_super_categories_task() -> int:
     return count
 
 
+def _reconcile_dim_cities(conn) -> int:
+    """Merge stale dim_city rows whose name now resolves to a canonical city."""
+    merged = 0
+    with conn.cursor() as cur:
+        cur.execute("SELECT id, source_id, normalized_key, name FROM dim_city WHERE id > 0 ORDER BY id;")
+        rows = cur.fetchall()
+        key_to_row = {r[2]: (r[0], r[1]) for r in rows}
+
+        for row_id, src_id, norm_key, name in rows:
+            canon_key, canon_name = normalize_city(name)
+            if canon_key == UNKNOWN_KEY or canon_key == norm_key:
+                continue
+
+            target = key_to_row.get(canon_key)
+            if target is not None and target[0] != row_id:
+                target_id, target_src_id = target
+                cur.execute(
+                    "UPDATE dim_store_branch SET city_id = %s, updated_at = NOW() WHERE city_id = %s;",
+                    (target_id, row_id),
+                )
+                cur.execute("DELETE FROM fact_kpi WHERE city_id = %s;", (row_id,))
+                cur.execute("DELETE FROM dim_city WHERE id = %s;", (row_id,))
+                if src_id is not None and target_src_id is None:
+                    cur.execute(
+                        "UPDATE dim_city SET source_id = %s, updated_at = NOW() WHERE id = %s;",
+                        (src_id, target_id),
+                    )
+                    key_to_row[canon_key] = (target_id, src_id)
+                key_to_row.pop(norm_key, None)
+                merged += 1
+            elif target is None:
+                cur.execute(
+                    "UPDATE dim_city SET normalized_key = %s, name = %s, updated_at = NOW() WHERE id = %s;",
+                    (canon_key, canon_name, row_id),
+                )
+                key_to_row.pop(norm_key, None)
+                key_to_row[canon_key] = (row_id, src_id)
+                merged += 1
+    return merged
+
+
 @task(name="sync-cities", retries=2, retry_delay_seconds=5)
 def sync_cities_task() -> int:
     """Hybrid sync: MySQL cities (when populated) + normalized cities from branches/receipts."""
@@ -220,7 +261,10 @@ def sync_cities_task() -> int:
     with get_postgres_connection() as conn:
         _handle_renamed_source_ids(conn, "dim_city", src_to_key)
         count = execute_values_upsert(conn, query, list(dedup.values()))
+        merged = _reconcile_dim_cities(conn)
 
+    if merged:
+        logger.info("Reconciled %d stale dim_city row(s) into canonical cities.", merged)
     logger.info(
         "Synced %d normalized cities into dim_city (master=%d, derived_raw=%d).",
         count,

@@ -8,6 +8,41 @@ UNKNOWN_NAME = "Unknown"
 
 _NULL_TOKENS = {"", "none", "null", "n/a", "na", "unknown", "-", "--"}
 
+_URDU_DIACRITICS_RE = re.compile(r"[\u064b-\u065f\u0670\u200c\u200d\u200e\u200f]+")
+_URDU_CHAR_MAP = str.maketrans(
+    {
+        "آ": "ا",
+        "أ": "ا",
+        "إ": "ا",
+        "ٱ": "ا",
+        "ي": "ی",
+        "ى": "ی",
+        "ك": "ک",
+        "ة": "ہ",
+        "ۀ": "ہ",
+        "ھ": "ہ",
+    }
+)
+
+
+def _strip_accents(text: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+
+
+def _collapse_spaces(text: str) -> str:
+    return re.sub(r"\s+", " ", text.strip())
+
+
+def _normalize_urdu_text(text: str) -> str:
+    cleaned = _URDU_DIACRITICS_RE.sub("", text)
+    return _collapse_spaces(cleaned.translate(_URDU_CHAR_MAP))
+
+
+def _prepare_city_text(text: str) -> str:
+    return _normalize_urdu_text(_strip_accents(text)).lower()
+
+
 # City aliases (Urdu spellings, abbreviations, sub-areas)
 _CITY_EXACT_MAP: dict[str, str] = {
     "کراچی": "Karachi",
@@ -21,10 +56,10 @@ _CITY_EXACT_MAP: dict[str, str] = {
     "mux": "Multan",
     "multan": "Multan",
     "old shuja abad rd": "Multan",
-    "فیصل آباد": "Faisalabad",
+    "فیصل اباد": "Faisalabad",
     "fsd": "Faisalabad",
     "faisalabad": "Faisalabad",
-    "اسلام آباد": "Islamabad",
+    "اسلام اباد": "Islamabad",
     "isb": "Islamabad",
     "islamabad": "Islamabad",
     "راولپنڈی": "Rawalpindi",
@@ -34,11 +69,12 @@ _CITY_EXACT_MAP: dict[str, str] = {
     "peshawar": "Peshawar",
     "کوئٹہ": "Quetta",
     "quetta": "Quetta",
-    "حیدرآباد": "Hyderabad",
+    "حیدراباد": "Hyderabad",
+    "حیدر اباد": "Hyderabad",
     "hyderabad": "Hyderabad",
     "گوجرانوالہ": "Gujranwala",
     "gujranwala": "Gujranwala",
-    "سکھر": "Sukkur",
+    "سکہر": "Sukkur",
     "sukkur": "Sukkur",
     "بہاولپور": "Bahawalpur",
     "bahawalpur": "Bahawalpur",
@@ -52,20 +88,98 @@ _CITY_EXACT_MAP: dict[str, str] = {
     "narowal": "Narowal",
 }
 
-_CITY_SUBSTRING_RULES: tuple[tuple[str, str], ...] = (
-    ("karachi", "Karachi"),
-    ("multan", "Multan"),
-    ("lahore", "Lahore"),
-    ("faisalabad", "Faisalabad"),
+_CITY_ADDRESS_PATTERNS: tuple[tuple[str, str], ...] = (
     ("islamabad/rawalpindi", "Islamabad/Rawalpindi"),
+    ("karachi", "Karachi"),
+    ("کراچی", "Karachi"),
+    ("کراجی", "Karachi"),
+    ("lahore", "Lahore"),
+    ("لاہور", "Lahore"),
+    ("faisalabad", "Faisalabad"),
+    ("فیصل اباد", "Faisalabad"),
+    ("فیصلاباد", "Faisalabad"),
     ("islamabad", "Islamabad"),
+    ("اسلام اباد", "Islamabad"),
+    ("اسلاماباد", "Islamabad"),
     ("rawalpindi", "Rawalpindi"),
-    ("hyderabad", "Hyderabad"),
+    ("راولپنڈی", "Rawalpindi"),
+    ("multan", "Multan"),
+    ("ملتان", "Multan"),
     ("peshawar", "Peshawar"),
-    ("gujranwala", "Gujranwala"),
+    ("پشاور", "Peshawar"),
     ("quetta", "Quetta"),
-    ("sukkur", "Sukkur"),
+    ("کوئٹہ", "Quetta"),
+    ("کویٹہ", "Quetta"),
+    ("hyderabad", "Hyderabad"),
+    ("حیدراباد", "Hyderabad"),
+    ("حیدر اباد", "Hyderabad"),
+    ("gujranwala", "Gujranwala"),
+    ("گوجرانوالہ", "Gujranwala"),
+    ("گجرانوالہ", "Gujranwala"),
+    ("گوجرانوالا", "Gujranwala"),
+    ("sialkot", "Sialkot"),
+    ("سیالکوٹ", "Sialkot"),
     ("bahawalpur", "Bahawalpur"),
+    ("بہاولپور", "Bahawalpur"),
+    ("sukkur", "Sukkur"),
+    ("سکہر", "Sukkur"),
+    ("sargodha", "Sargodha"),
+    ("سرگودہا", "Sargodha"),
+    ("abbottabad", "Abbottabad"),
+    ("ایبٹ اباد", "Abbottabad"),
+    ("ایبٹاباد", "Abbottabad"),
+    ("sahiwal", "Sahiwal"),
+    ("ساہیوال", "Sahiwal"),
+    ("rahim yar khan", "Rahim Yar Khan"),
+    ("رحیم یار خان", "Rahim Yar Khan"),
+    ("gujar khan", "Gujar Khan"),
+    ("گوجر خان", "Gujar Khan"),
+    ("gujrat", "Gujrat"),
+    ("گجرات", "Gujrat"),
+    ("wazirabad", "Wazirabad"),
+    ("وزیر اباد", "Wazirabad"),
+    ("وزیراباد", "Wazirabad"),
+    ("shikarpur", "Shikarpur"),
+    ("شکارپور", "Shikarpur"),
+    ("narowal", "Narowal"),
+    ("نارووال", "Narowal"),
+    ("pasrur", "Pasrur"),
+    ("پسرور", "Pasrur"),
+    ("jhelum", "Jhelum"),
+    ("جہلم", "Jhelum"),
+    ("mardan", "Mardan"),
+    ("مردان", "Mardan"),
+    ("larkana", "Larkana"),
+    ("لاڑکانہ", "Larkana"),
+    ("okara", "Okara"),
+    ("اوکاڑہ", "Okara"),
+    ("kasur", "Kasur"),
+    ("قصور", "Kasur"),
+    ("sheikhupura", "Sheikhupura"),
+    ("شیخوپورہ", "Sheikhupura"),
+    ("jhang", "Jhang"),
+    ("جھنگ", "Jhang"),
+    ("chakwal", "Chakwal"),
+    ("چکوال", "Chakwal"),
+    ("wah cantt", "Wah Cantt"),
+    ("واہ کینٹ", "Wah Cantt"),
+    ("taxila", "Taxila"),
+    ("ٹیکسلا", "Taxila"),
+    ("dera ghazi khan", "Dera Ghazi Khan"),
+    ("ڈیرہ غازی خان", "Dera Ghazi Khan"),
+    ("chishtian", "Chishtian"),
+    ("چشتیاں", "Chishtian"),
+    ("loralai", "Loralai"),
+    ("لورالائی", "Loralai"),
+)
+
+_CITY_EXACT_LOOKUP: dict[str, str] = {
+    _prepare_city_text(k): v for k, v in _CITY_EXACT_MAP.items()
+}
+
+_COMPILED_CITY_RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (re.compile(rf"(?<!\w){re.escape(_prepare_city_text(needle))}(?!\w)"), canonical)
+    for needle, canonical in _CITY_ADDRESS_PATTERNS
 )
 
 # Display overrides for common brand spelling variations
@@ -120,15 +234,6 @@ class ParsedSize:
     base_kg_or_l: Decimal | None
 
 
-def _strip_accents(text: str) -> str:
-    decomposed = unicodedata.normalize("NFKD", text)
-    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
-
-
-def _collapse_spaces(text: str) -> str:
-    return re.sub(r"\s+", " ", text.strip())
-
-
 def normalize_simple_key(raw: str | None) -> tuple[str, str]:
     """Generic whitespace + lowercase normalization returning (key, display_name)."""
     if raw is None:
@@ -141,28 +246,30 @@ def normalize_simple_key(raw: str | None) -> tuple[str, str]:
 
 
 def normalize_city(raw_city: str | None) -> tuple[str, str]:
-    """Normalize Pakistani city names (handles Urdu script, typos, neighborhoods)."""
+    """Normalize Pakistani city names (handles Urdu script, typos, full addresses)."""
     if raw_city is None:
         return UNKNOWN_KEY, UNKNOWN_NAME
     cleaned = _collapse_spaces(str(raw_city))
     if not cleaned or cleaned.lower() in _NULL_TOKENS:
         return UNKNOWN_KEY, UNKNOWN_NAME
 
-    # Direct lookup first (handles Urdu script before accent-stripping)
-    lower_raw = cleaned.lower()
-    if lower_raw in _CITY_EXACT_MAP:
-        canonical = _CITY_EXACT_MAP[lower_raw]
+    prepared = _prepare_city_text(cleaned)
+    if prepared in _CITY_EXACT_LOOKUP:
+        canonical = _CITY_EXACT_LOOKUP[prepared]
         return canonical.lower(), canonical
 
-    ascii_lower = _strip_accents(cleaned).lower()
-    if ascii_lower in _CITY_EXACT_MAP:
-        canonical = _CITY_EXACT_MAP[ascii_lower]
-        return canonical.lower(), canonical
+    # Extract city from full English or Urdu addresses (prefer rightmost match,
+    # e.g. "Multan Road, Lahore" -> Lahore, "Shop No# ...، فیصل اباد" -> Faisalabad)
+    best_match: tuple[int, int, str] | None = None
+    for pattern, canonical in _COMPILED_CITY_RULES:
+        for m in pattern.finditer(prepared):
+            score = (m.end(), m.end() - m.start(), canonical)
+            if best_match is None or score[:2] > best_match[:2]:
+                best_match = score
 
-    # Neighborhood/area strings like "Mehmoodabad Karachi" -> "Karachi"
-    for needle, canonical in _CITY_SUBSTRING_RULES:
-        if needle in ascii_lower:
-            return canonical.lower(), canonical
+    if best_match is not None:
+        canonical = best_match[2]
+        return canonical.lower(), canonical
 
     display = " ".join(w.capitalize() for w in _strip_accents(cleaned).split())
     return display.lower(), display

@@ -326,18 +326,21 @@ def _save_kpi_slice_atomic(kpi_name: str, rows: list[tuple[Any, ...]]) -> int:
                 )
         return inserted
     except Exception:
-        with get_postgres_connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    INSERT INTO etl_sync_state (entity_name, last_run_status, last_run_at)
-                    VALUES (%s, 'failed', NOW())
-                    ON CONFLICT (entity_name) DO UPDATE SET
-                        last_run_status = 'failed',
-                        last_run_at     = NOW();
-                    """,
-                    (f"kpi:{kpi_name}",),
-                )
+        try:
+            with get_postgres_connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        INSERT INTO etl_sync_state (entity_name, last_run_status, last_run_at)
+                        VALUES (%s, 'failed', NOW())
+                        ON CONFLICT (entity_name) DO UPDATE SET
+                            last_run_status = 'failed',
+                            last_run_at     = NOW();
+                        """,
+                        (f"kpi:{kpi_name}",),
+                    )
+        except Exception:
+            pass
         raise
 
 
